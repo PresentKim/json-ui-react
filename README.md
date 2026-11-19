@@ -137,6 +137,10 @@ bedrock-research의 JSON UI 규칙 446개를 코드로 조회한다. `getRule(id
 
 `src/kit`은 레이아웃(Row, Column, Overlay, Padding, GridLayout 등), 시각(Text, Icon, Frame, ProgressBar), 데이터(Repeat, ShowIf, Switch, ItemText), 입력(PushButton, ToggleBox, TabGroup 등), 애니메이션(FadeIn, SlideIn, Pulse) 부품 모음이다. 자식은 `place()`를 거쳐 배치 규칙으로 검사되고, 고칠 수 있으면 고쳐 info 진단(규칙 id와 주소)을 남긴다. `collectKit(fn, { strict })`로 노드와 진단을 모은다. `json-ui-react`에서 `kit` 네임스페이스로 가져오며, 고수준과 겹치는 `Spacer`는 `KitSpacer`다. 예시는 `examples/kit/gallery.tsx`.
 
+## 애드온 묶기와 이미지 자산
+
+`buildAddon({ name, version, bp?, rp? })`가 매니페스트(`format_version: 2`)를 쓰고 BP와 RP를 mcpack으로, 둘을 mcaddon으로 묶는다. UUID를 주지 않으면 시드에서 결정적 v4 꼴 UUID를 만들고, BP는 RP 헤더와 `script.modules`에 의존한다. `createTextures(dir)`는 PNG를 모아 nineslice 사이드카(`base_size`는 그림 크기), 가로 한 줄 flip_book 시트와 애니메이션 본문, 원본 픽셀 `uv` 아틀라스를 만들고, 회색조 PNG는 RGBA로 다시 쓴다(ANI-34). 장식 요소만 브라우저로 굽는 별도 명령은 `npm run bake -- <spec.json> <RP 폴더>`다. 자세한 설명은 문서의 "애드온과 이미지 자산" 페이지, 예시는 `examples/assets/build.ts`.
+
 ## 빌드 방법
 
 요구 사항: Node 22 이상.

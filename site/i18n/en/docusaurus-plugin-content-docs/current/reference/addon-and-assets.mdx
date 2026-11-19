@@ -1,0 +1,120 @@
+---
+title: "Add-on packaging and image assets"
+description: "How buildAddon writes manifests and UUIDs and zips the BP and RP into mcpack and mcaddon files, how createTextures collects PNGs and makes nineslice sidecars, flip_book sheets and atlas UVs, and the bake command that renders decorative elements in a browser."
+sidebar_label: "Add-ons and image assets"
+sidebar_position: 7
+sources:
+  - json-ui-react
+  - bedrock-research
+  - bedrock-samples
+---
+
+# Add-on packaging and image assets
+
+To put the files from `buildScreens` into the game you need manifests and zipped packs. `buildAddon` does that, and `createTextures` makes the PNGs and sidecar JSON for the resource pack. Both come from `json-ui-react` and have no runtime dependencies (they use only `node:zlib` and `node:crypto`). The same input gives the same bytes.
+
+## buildAddon
+
+```ts
+import { buildAddon, buildScreens, readPackDir, themeTextures } from "json-ui-react";
+
+const built = buildScreens([router], { namespace: "jur", prefix: "jur:" });
+const addon = buildAddon({
+  name: "my-addon",          // file name prefix and UUID seed
+  version: "1.0.0",          // header, module and pack dependency version
+  bp: {
+    name: "My Addon BP",
+    description: "screens",
+    files: { ...Object.fromEntries(readPackDir("bp")), "scripts/generated/screens.js": built.serverModule },
+    script: { entry: "scripts/main.js", modules: { "@minecraft/server": "2.0.0", "@minecraft/server-ui": "2.0.0" } },
+  },
+  rp: { name: "My Addon RP", description: "ui", files: { ...built.files, ...themeTextures() } },
+});
+// addon.mcaddon               -> my-addon.mcaddon bytes
+// addon.mcpacks               -> { "my-addon_bp.mcpack": ..., "my-addon_rp.mcpack": ... }
+// addon.manifests.bp / .rp    -> the generated manifest.json objects
+// addon.packs.bp / .rp        -> path in pack -> bytes (without manifest.json)
+```
+
+| Option | Meaning |
+| --- | --- |
+| `name` | mcpack file name prefix (`<name>_bp.mcpack`), and the UUID seed when `uuidSeed` is not given |
+| `version` | `"x.y.z"` or `[x, y, z]`. Used for the header, every module and the BP dependency on the RP |
+| `minEngineVersion` | Default `[1, 21, 90]`. Use a released game version as the wiki manifest page describes (`26.30` is `[1, 26, 30]`) |
+| `uuidSeed` | Seed for the UUIDs. The same seed always gives the same UUIDs |
+| `bp`, `rp` | `{ name, description, files, uuid?, moduleUuid? }`. One of the two is enough |
+| `bp.script` | `{ entry, uuid?, modules }`. Adds a script module and puts `modules` (module name -> version) into the dependencies |
+
+- Manifests use `format_version: 2` (array versions). BP modules are `data` then `script`; dependencies are the RP header UUID, then the script modules.
+- Without explicit UUIDs, the seed and the slot (`bp/header`, `bp/data`, `bp/script`, `rp/header`, `rp/resources`) are hashed with sha256 into a v4-shaped UUID (`addonUuid(seed, key)`). Pass the original UUIDs for packs you already shipped. As the wiki [manifest](https://github.com/PresentKim/bedrock-research/blob/main/docs/basics/manifest.mdx) page says, keep the UUIDs on updates and raise only the version.
+- These throw: neither BP nor RP, `manifest.json` in `files`, absolute paths, `..` or backslashes in a path, a `script.entry` that is not in `files`, a UUID that is not lowercase v4, and header or module UUIDs repeated across the BP and RP.
+- An mcpack has `manifest.json` at the top of the zip, and the mcaddon holds the two mcpacks ([pack structure](https://github.com/PresentKim/bedrock-research/blob/main/docs/basics/pack-structure.mdx)). Zip entries are sorted by name and dated 1980-01-01.
+- `readPackDir(dir)` reads a folder in name order into a `Map<path, bytes>`. `zipFiles(map)` is the same zip writer on its own.
+
+Both examples (`example/pack-addon.ts`, `example-entity/pack.ts`) package with this API. The files inside the packs are the same as the earlier hand-written packaging.
+
+## createTextures
+
+```ts
+import { createPack, createTextures } from "json-ui-react";
+
+const tex = createTextures("textures/ui/my");           // texture folder inside the RP
+const panel = tex.image("panel", panelPng, { nineslice: 4 });
+const spinner = tex.flipbook("spinner", framePngs, { fps: 10 });
+const icons = tex.atlas("icons", { ok: okPng, warn: warnPng });
+tex.addDir("assets/textures");                          // collects the PNGs and sidecars of a folder
+
+const n = createPack().ns("my", "ui/my.json");
+const spin = n.define("spinner_anim", { ...spinner.animation });
+n.define("demo", {
+  type: "image", texture: panel.texture, size: [120, 40],
+  controls: [
+    { spinner: { type: "image", texture: spinner.texture, uv_size: spinner.uv_size, uv: `@${spin}`, size: [16, 16] } },
+    { ok: { type: "image", texture: icons.ok.texture, uv: icons.ok.uv, uv_size: icons.ok.uv_size, size: [12, 12] } },
+  ],
+});
+// tex.files()       -> { "textures/ui/my/panel.png": ..., "textures/ui/my/panel.json": ..., ... }
+// tex.diagnostics   -> warnings and notes with rule IDs
+```
+
+| Method | Result | Rules |
+| --- | --- | --- |
+| `image(name, png, { nineslice? })` | `<dir>/<name>.png`. With `nineslice`, a same-name `.json` sidecar `{ base_size, nineslice_size }`. The returned `texture` has no extension | ANI-04, LAY-27 |
+| `flipbook(name, frames, { fps, looping?, reversible? })` | Joins same-size frames into a one-row sheet and returns `{ texture, uv_size, animation }`. `animation` is `anim_type: "flip_book"`, `initial_uv: [0, 0]`, `frame_count`, `frame_step` (frame width), `fps` | ANI-08, ANI-09 |
+| `atlas(name, parts, { maxWidth?, padding? })` | Packs the parts onto one sheet in height-sorted shelves and returns `{ texture, uv, uv_size }` per part, in source pixels. Default width 256, padding 1 | ANI-01 |
+| `addDir(root)` | Collects the PNGs under a folder, keeping sub-paths. A same-name `.json` next to a PNG is copied too, and checked when it is a nineslice sidecar | ANI-04 |
+| `files()` | RP-relative path -> bytes (sorted) | - |
+
+Rules applied (wiki [images and animation](https://github.com/PresentKim/bedrock-research/blob/main/docs/json-ui/images-and-animation.mdx)):
+
+- Texture references have no extension. A name with `.png` throws.
+- The engine cannot read a texture's native size, so `base_size` is always the real image size. `addDir` throws when an existing sidecar's `base_size` is not two values or differs from the image size.
+- A single number is the recommended `nineslice_size`. The array form `[l, t, r, b]` works in the API but appears in no official source and has a report that it does not work, so it leaves a DBG-06 warning. Slices larger than the image throw.
+- Grayscale PNGs render semi-transparent in game (ANI-34, measured). PNGs that are not 8-bit RGBA are rewritten as RGBA, with an ANI-34 note when they were grayscale. 8-bit RGBA PNGs keep their bytes.
+- The flip_book sheet direction and `frame_step` follow vanilla: `textures/ui/auto_save.png` (162x30) puts nine 18px frames in a row with `frame_step: 18` and `uv_size: [18, 30]`. A sheet must be a single row, and animation properties (`fps`, `frame_count`) cannot be bound.
+- Nineslice is reported not to work together with flip_book, so `flipbook` and `atlas` make no sidecar.
+- `uv` and `uv_size` are in source pixels, as vanilla uses them. The wiki has no measurement of whether these follow the real resolution or `base_size` for high-resolution textures.
+
+`examples/assets/build.ts` makes a nineslice panel, a flip_book and an atlas, and packages them as an RP-only add-on (`npm run build:assets-example`).
+
+## Baking decorative elements
+
+Only **decorative elements** that are hard to draw with JSON UI controls, such as rounded corners, gradients and shadows, are drawn in a browser and saved as PNGs. Whole screens are not baked. Screen structure, text and bindings stay JSON UI controls.
+
+```bash
+npm run bake -- examples/assets/decorations.json out/rp
+```
+
+```json
+{
+  "dir": "textures/ui/jura",
+  "items": [
+    { "name": "badge", "size": [32, 16], "html": "<div class=\"b\"></div>", "css": ".b{position:absolute;inset:0;border-radius:6px;background:#c8641e}", "nineslice": 6 }
+  ]
+}
+```
+
+- It runs an installed Chrome, Edge or Chromium headless. For another browser, set `JUR_BROWSER` to its executable path. There are no new dependencies.
+- Each element is drawn in a transparent box of its `size`. Elements wider or taller than 256px, or with a `script`, throw.
+- The result goes through `createTextures`, so nineslice sidecars and diagnostics are the same. From code, use `bakeDecoration` and `bakeDecorations` from `json-ui-react/bake`.
+- Pixels can differ between browser versions. Do not bake on every build; commit the baked PNGs and collect them with `addDir`.
