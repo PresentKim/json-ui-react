@@ -51,7 +51,9 @@ export function findBrowser(): string | undefined {
 export function decorationHtml(d: Decoration): string {
   const [w, h] = d.size;
   return [
-    "<!doctype html><html><head><meta charset=\"utf-8\"><style>",
+    "<!doctype html><html><head><meta charset=\"utf-8\">",
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:\">",
+    "<style>",
     `html,body{margin:0;padding:0;background:transparent;overflow:hidden}#jur-bake{position:relative;width:${w}px;height:${h}px;overflow:hidden}`,
     d.css ?? "",
     "</style></head><body><div id=\"jur-bake\">",
@@ -84,8 +86,7 @@ export function bakeDecoration(d: Decoration, opts: BakeOptions = {}): Uint8Arra
       "--hide-scrollbars",
       "--no-first-run",
       "--no-default-browser-check",
-      "--disable-extensions",
-      `--user-data-dir=${join(tmp, "profile")}`,
+      "--disable-extensions",      `--user-data-dir=${join(tmp, "profile")}`,
       "--force-device-scale-factor=1",
       "--default-background-color=00000000",
       `--window-size=${d.size[0]},${d.size[1]}`,
@@ -100,7 +101,11 @@ export function bakeDecoration(d: Decoration, opts: BakeOptions = {}): Uint8Arra
     }
     return png;
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    try {
+      rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      console.warn(`임시 폴더를 지우지 못했습니다(브라우저가 아직 잡고 있음): ${tmp}`);
+    }
   }
 }
 

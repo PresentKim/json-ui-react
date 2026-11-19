@@ -108,6 +108,7 @@ function header(p: AddonPackInput, uuid: string, version: PackVersion, minEngine
 
 export function buildAddon(opts: BuildAddonOptions): BuiltAddon {
   if (!opts.bp && !opts.rp) throw new Error("buildAddon: bp와 rp 중 하나는 있어야 합니다");
+  if (!/^[A-Za-z0-9._-]+$/.test(opts.name)) throw new Error(`buildAddon: name은 파일 이름으로 쓸 수 있는 영문, 숫자, ., _, - 만 씁니다: "${opts.name}"`);
   const version = parsePackVersion(opts.version);
   const minEngine = parsePackVersion(opts.minEngineVersion ?? DEFAULT_MIN_ENGINE_VERSION);
   const seed = opts.uuidSeed ?? opts.name;

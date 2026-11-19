@@ -52,6 +52,7 @@ describe("buildAddon", () => {
   it("rejects bad input", () => {
     const b = base();
     expect(() => buildAddon({ name: "x", version: "1.0.0" })).toThrow(/bp와 rp/);
+    expect(() => buildAddon({ ...b, name: "a/b" })).toThrow(/파일 이름/);
     expect(() => buildAddon({ ...b, rp: { ...b.rp, files: { "manifest.json": "{}" } } })).toThrow(/manifest\.json/);
     expect(() => buildAddon({ ...b, rp: { ...b.rp, files: { "../x.json": "{}" } } })).toThrow(/상대 경로/);
     expect(() => buildAddon({ ...b, rp: { ...b.rp, files: { "a\\b.json": "{}" } } })).toThrow(/상대 경로/);

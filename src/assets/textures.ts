@@ -126,6 +126,8 @@ export function createTextures(dir: string): TextureSet {
     atlas(name, parts, opts = {}) {
       const texture = pathOf(name);
       const padding = opts.padding ?? 1;
+      if (!Number.isInteger(padding) || padding < 0) throw new Error(`${texture}: padding은 0 이상의 정수여야 합니다`);
+      if (opts.maxWidth !== undefined && !(Number.isInteger(opts.maxWidth) && opts.maxWidth > 0)) throw new Error(`${texture}: maxWidth는 양의 정수여야 합니다`);
       const entries = Object.entries(parts).map(([k, png]) => ({ k, img: decode(png, `${texture} 조각 ${k}`) }));
       if (entries.length === 0) throw new Error(`${texture}: 조각이 없습니다`);
       const maxWidth = Math.max(opts.maxWidth ?? 256, ...entries.map((e) => e.img.width));
@@ -177,10 +179,11 @@ export function createTextures(dir: string): TextureSet {
               const json = JSON.parse(raw) as Partial<NinesliceSidecar>;
               if (json.nineslice_size !== undefined) {
                 if (!Array.isArray(json.base_size) || json.base_size.length !== 2) throw new Error(`${texture}.json: base_size는 [폭, 높이] 두 값이어야 합니다`);
-                if (json.base_size[0] !== img.width || json.base_size[1] !== img.height) {
-                  throw new Error(`${texture}.json: base_size ${JSON.stringify(json.base_size)}가 그림 크기 ${img.width}x${img.height}와 다릅니다`);
+                const [bw, bh] = json.base_size;
+                if (bw !== img.width || bh !== img.height) {
+                  diagnostics.push(diag("ANI-04", "warn", `${texture}.json`, `base_size ${JSON.stringify(json.base_size)}가 그림 크기 ${img.width}x${img.height}와 다릅니다. 엔진은 그림 크기를 읽지 못하므로 보통 실제 크기를 씁니다`));
                 }
-                sidecar(texture, json.nineslice_size, img.width, img.height);
+                sidecar(texture, json.nineslice_size, bw, bh);
               }
               put(`${texture}.json`, new Uint8Array(readFileSync(side)));
             }

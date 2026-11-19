@@ -10,7 +10,13 @@ describe("bake", () => {
     expect(html).toContain("width:32px;height:16px");
     expect(html).toContain("background:transparent");
     expect(html).toContain(badge.css);
+    expect(html).toContain("default-src 'none'");
   });
+
+  it.skipIf(!findBrowser())("does not run inline event handlers", () => {
+    const png = bakeDecoration({ name: "x", size: [8, 8], html: "<img src=\"data:,\" onerror=\"document.body.style.background='red'\">" });
+    expect(decodePng(png).data[3]).toBe(0);
+  }, 60_000);
 
   it("refuses screen-sized elements and scripts before starting a browser", () => {
     expect(() => bakeDecoration({ ...badge, size: [1280, 720] }, { browser: "missing" })).toThrow(/256px/);

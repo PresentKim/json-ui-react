@@ -24,6 +24,7 @@ export interface ZipEntryOptions {
 }
 
 export function zipFiles(files: Map<string, Uint8Array>, opts: ZipEntryOptions = {}): Uint8Array {
+  if (files.size > 0xffff) throw new Error(`zip: 항목이 ${files.size}개라 65535개 한도를 넘습니다`);
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
@@ -67,6 +68,7 @@ export function zipFiles(files: Map<string, Uint8Array>, opts: ZipEntryOptions =
     offset += local.length + body.length;
   }
   const centralSize = centrals.reduce((n, c) => n + c.length, 0);
+  if (offset + centralSize > 0xffffffff) throw new Error("zip: 4 GiB를 넘는 zip은 만들지 않습니다(ZIP64 미지원)");
   const end = new Uint8Array(22);
   const ev = new DataView(end.buffer);
   ev.setUint32(0, 0x06054b50, true);

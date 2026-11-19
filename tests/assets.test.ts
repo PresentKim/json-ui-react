@@ -63,8 +63,17 @@ describe("png", () => {
     }
   });
 
-  it("rejects non-png bytes", () => {
+  it("applies tRNS color keys to grayscale and rgb", () => {
+    const gray = decodePng(rawPng(2, 1, 0, 8, [[7, 9]], [["tRNS", [0, 7]]]));
+    expect([pixel(gray, 0, 0), pixel(gray, 1, 0)]).toEqual([[7, 7, 7, 0], [9, 9, 9, 255]]);
+    const rgb = decodePng(rawPng(2, 1, 2, 8, [[1, 2, 3, 1, 2, 4]], [["tRNS", [0, 1, 0, 2, 0, 3]]]));
+    expect([pixel(rgb, 0, 0)[3], pixel(rgb, 1, 0)[3]]).toEqual([0, 255]);
+  });
+
+  it("rejects non-png bytes, invalid depths and truncated data", () => {
     expect(() => decodePng(new Uint8Array([1, 2, 3]))).toThrow(/서명/);
+    expect(() => decodePng(rawPng(1, 1, 0, 3, [[0]]))).toThrow(/비트 깊이/);
+    expect(() => decodePng(rawPng(4, 4, 6, 8, [[0, 0, 0, 0]]))).toThrow(/잘렸/);
   });
 });
 
@@ -131,6 +140,7 @@ describe("createTextures", () => {
     expect(r.b).toEqual({ texture: "textures/ui/demo/icons", uv: [0, 17], uv_size: [8, 8] });
     const sheet = decodePng(t.files()["textures/ui/demo/icons.png"]!);
     expect(pixel(sheet, r.b.uv[0], r.b.uv[1])).toEqual([2, 2, 2, 255]);
+    expect(() => t.atlas("bad", { a: png(1, 1) }, { padding: -1 })).toThrow(/padding/);
   });
 
   it("rejects names with extensions and duplicate files", () => {
@@ -150,7 +160,13 @@ describe("createTextures", () => {
     const dir = mkdtempSync(join(tmpdir(), "jur-tex-"));
     mkdirSync(join(dir, "sub"));
     writeFileSync(join(dir, "sub", "p.png"), png(8, 8));
-    writeFileSync(join(dir, "sub", "p.json"), JSON.stringify({ base_size: [16, 16], nineslice_size: 2 }));
+    writeFileSync(join(dir, "sub", "p.json"), JSON.stringify({ base_size: [16, 16], nineslice_size: 6 }));
+    const other = createTextures("textures/ui/t");
+    other.addDir(dir);
+    expect(other.diagnostics.map((d) => [d.rule, d.level])).toEqual([["ANI-04", "warn"]]);
+    writeFileSync(join(dir, "sub", "p.json"), JSON.stringify({ base_size: [16], nineslice_size: 2 }));
     expect(() => createTextures("textures/ui/t").addDir(dir)).toThrow(/base_size/);
+    writeFileSync(join(dir, "sub", "p.json"), JSON.stringify({ base_size: [8, 8], nineslice_size: 5 }));
+    expect(() => createTextures("textures/ui/t").addDir(dir)).toThrow(/큽니다/);
   });
 });

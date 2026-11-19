@@ -14,6 +14,7 @@ export interface DecodedPng extends RgbaImage {
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+const VALID_DEPTHS: Record<number, number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
 
 export function isPng(bytes: Uint8Array): boolean {
   return bytes.length >= 8 && SIGNATURE.every((b, i) => bytes[i] === b);
@@ -75,17 +76,25 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   }
   const channels = CHANNELS[colorType];
   if (!channels || !width || !height) throw new Error(`PNG: 지원하지 않는 색 형식(colorType ${colorType})`);
-  if (bitDepth !== 8 && bitDepth !== 16 && !((colorType === 0 || colorType === 3) && bitDepth < 8)) {
-    throw new Error(`PNG: 지원하지 않는 비트 깊이 ${bitDepth}(colorType ${colorType})`);
-  }
+  if (!VALID_DEPTHS[colorType]!.includes(bitDepth)) throw new Error(`PNG: 지원하지 않는 비트 깊이 ${bitDepth}(colorType ${colorType})`);
   const bitsPerPixel = channels * bitDepth;
   const stride = Math.ceil((width * bitsPerPixel) / 8);
-  const pixels = unfilter(new Uint8Array(inflateSync(Buffer.concat(idat))), height, stride, Math.max(1, bitsPerPixel >> 3));
-  const sample = (row: number, i: number): number => {
+  const inflated = new Uint8Array(inflateSync(Buffer.concat(idat)));
+  if (inflated.length < height * (stride + 1)) throw new Error("PNG: 이미지 데이터가 잘렸습니다");
+  const pixels = unfilter(inflated, height, stride, Math.max(1, bitsPerPixel >> 3));
+  const rawSample = (row: number, i: number): number => {
     if (bitDepth === 8) return pixels[row + i]!;
-    if (bitDepth === 16) return pixels[row + i * 2]!;
+    if (bitDepth === 16) return (pixels[row + i * 2]! << 8) | pixels[row + i * 2 + 1]!;
     const bit = i * bitDepth;
     return (pixels[row + (bit >> 3)]! >> (8 - bitDepth - (bit & 7))) & ((1 << bitDepth) - 1);
+  };
+  const sample = (row: number, i: number): number => (bitDepth === 16 ? rawSample(row, i) >> 8 : rawSample(row, i));
+  const key16 = (i: number): number => (trns![i * 2]! << 8) | trns![i * 2 + 1]!;
+  const isKey = (row: number, x: number): boolean => {
+    if (!trns) return false;
+    if (colorType === 0) return trns.length >= 2 && rawSample(row, x) === key16(0);
+    if (colorType === 2) return trns.length >= 6 && [0, 1, 2].every((c) => rawSample(row, x * 3 + c) === key16(c));
+    return false;
   };
   const scale = bitDepth < 8 && colorType === 0 ? 255 / ((1 << bitDepth) - 1) : 1;
   const data = new Uint8Array(width * height * 4);
@@ -100,9 +109,9 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
         data.set([palette[i * 3]!, palette[i * 3 + 1]!, palette[i * 3 + 2]!, trns && i < trns.length ? trns[i]! : 255], o);
       } else if (colorType === 0 || colorType === 4) {
         const g = Math.round(s(0) * scale);
-        data.set([g, g, g, colorType === 4 ? s(1) : 255], o);
+        data.set([g, g, g, colorType === 4 ? s(1) : isKey(row, x) ? 0 : 255], o);
       } else {
-        data.set([s(0), s(1), s(2), colorType === 6 ? s(3) : 255], o);
+        data.set([s(0), s(1), s(2), colorType === 6 ? s(3) : isKey(row, x) ? 0 : 255], o);
       }
     }
   }
