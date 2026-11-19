@@ -1,0 +1,12 @@
+{
+  "dir": "textures/ui/jura",
+  "items": [
+    {
+      "name": "badge",
+      "size": [32, 16],
+      "html": "<div class=\"b\"></div>",
+      "css": ".b{position:absolute;inset:0;border-radius:6px;background:linear-gradient(#ffb347,#c8641e);box-shadow:inset 0 0 0 1px #6b3410}",
+      "nineslice": 6
+    }
+  ]
+}
