@@ -1,34 +1,30 @@
-// 예시 애드온 패키저: BP와 RP를 각각 mcpack으로 묶고 하나의 mcaddon으로 만든다.
+// 예시 애드온 패키저: buildAddon으로 BP와 RP를 각각 mcpack으로 묶고 하나의 mcaddon으로 만든다.
 // 사용: tsx example/pack-addon.ts [출력 파일]
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { zipSync, type Zippable } from "fflate";
+import { buildAddon, readPackDir, type BuiltAddon, type PackFileMap } from "json-ui-react";
 import { buildExampleRp } from "./build-rp.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const MTIME = new Date(1980, 0, 1, 0, 0, 0); // 결정적 출력을 위한 고정 시각
-const BP_NAME = "json-ui-react-examples_bp.mcpack";
-const RP_NAME = "json-ui-react-examples_rp.mcpack";
+export const ADDON_NAME = "json-ui-react-examples";
 
-function walk(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir).sort()) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) walk(p, out);
-    else out.push(p);
-  }
-  return out;
-}
-
-/** 폴더의 파일을 정렬된 순서로 zip 항목에 넣는다. prefix는 zip 안의 하위 경로. */
-function collect(root: string, into: Zippable, prefix = ""): void {
-  for (const p of walk(root)) {
-    const rel = prefix + relative(root, p).split(sep).join("/");
-    into[rel] = [new Uint8Array(readFileSync(p)), { mtime: MTIME, level: 6 }];
-  }
-}
+export const EXAMPLE_BP = {
+  name: "json-ui-react Examples BP",
+  description: "json-ui-react examples. Use the stick to open the example menu",
+  uuid: "5b0c2f1e-7a3d-4e58-9c61-0d2f8a4b6e11",
+  moduleUuid: "a1d4e7c2-3b96-4f08-8e5a-61c9b0d27f34",
+  scriptUuid: "c83f5a90-12de-4b7c-a456-9e07d1b3c852",
+};
+export const EXAMPLE_RP = {
+  name: "json-ui-react Examples RP",
+  description: "json-ui-react example screens (JSON UI)",
+  uuid: "7e2a9d46-b1c8-4035-9fa7-3d5e8c10b2a6",
+  moduleUuid: "f4b7d0a3-96e1-4c2f-b8d5-2a71e3c94d08",
+};
+export const SCRIPT_MODULES = { "@minecraft/server": "2.0.0", "@minecraft/server-ui": "2.0.0" };
 
 export interface BuildVersion {
   /** package.json의 version, 예: "0.1.0" */
@@ -62,69 +58,42 @@ export function versionLabel(v: BuildVersion): string {
   return [`v${v.version}`, v.commit, v.date].filter(Boolean).join(" · ");
 }
 
-function semver(v: string): [number, number, number] {
-  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v);
-  if (!m) throw new Error(`package.json version 형식이 아닙니다: ${v}`);
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+/** 게임의 팩 설정 화면은 버전 숫자를 보여 주지 않으므로 이름과 설명에 버전을 넣는다. */
+export function stamp(p: { name: string; description: string }, v: BuildVersion): { name: string; description: string } {
+  return { name: `${p.name} v${v.version}`, description: `${p.description}\n§7${versionLabel(v)}` };
 }
 
-/**
- * 매니페스트 이름·설명에 버전을 넣고, header·module·팩 사이 의존 버전을 package.json 버전으로 맞춘다.
- * 게임의 팩 설정 화면은 버전 숫자를 보여 주지 않으므로 이름과 설명에서 구분한다.
- */
-export function stampManifest(manifest: any, v: BuildVersion): any {
-  const ver = semver(v.version);
-  const label = versionLabel(v);
-  const m = structuredClone(manifest);
-  m.header.name = `${m.header.name} ${`v${v.version}`}`;
-  m.header.description = `${m.header.description}\n§7${label}`;
-  m.header.version = ver;
-  for (const mod of m.modules ?? []) mod.version = ver;
-  for (const dep of m.dependencies ?? []) if (dep.uuid) dep.version = ver;
-  return m;
-}
-
-function zip(files: Zippable): Uint8Array {
-  return zipSync(files, { mtime: MTIME });
-}
-
-export function packAddon(outFile: string): { bytes: number; entries: string[] } {
+export function exampleAddon(): BuiltAddon {
   const tmp = mkdtempSync(join(tmpdir(), "jur-addon-"));
   try {
     buildExampleRp(tmp);
-    const bp: Zippable = {};
-    collect(join(HERE, "bp"), bp);
-    collect(join(tmp, "bp"), bp); // 생성된 scripts/generated/screens.js(openScreen)
-    const rp: Zippable = {};
-    collect(join(HERE, "rp"), rp);
-    collect(join(tmp, "rp"), rp); // 생성된 ui/*.json과 테마 텍스처 textures/ui/jur/*
     const v = buildVersion();
-    const enc = (s: string) => new TextEncoder().encode(s);
-    for (const pack of [bp, rp]) {
-      const raw = JSON.parse(readFileSync(join(HERE, pack === bp ? "bp" : "rp", "manifest.json"), "utf8"));
-      pack["manifest.json"] = [enc(JSON.stringify(stampManifest(raw, v), null, 2) + "\n"), { mtime: MTIME, level: 6 }];
-    }
-    // 게임 안 예시 고르기 창에도 같은 버전을 보인다.
-    const script = readFileSync(join(HERE, "bp", "scripts", "main.js"), "utf8").replaceAll("__JUR_VERSION__", versionLabel(v));
-    bp["scripts/main.js"] = [enc(script), { mtime: MTIME, level: 6 }];
-    const entries = [BP_NAME, RP_NAME];
-    const outer: Zippable = {
-      [BP_NAME]: [zip(sortKeys(bp)), { mtime: MTIME, level: 0 }],
-      [RP_NAME]: [zip(sortKeys(rp)), { mtime: MTIME, level: 0 }],
-    };
-    const data = zip(outer);
-    mkdirSync(dirname(outFile), { recursive: true });
-    writeFileSync(outFile, data);
-    return { bytes: data.length, entries };
+    const bp: PackFileMap = new Map([...readPackDir(join(HERE, "bp")), ...readPackDir(join(tmp, "bp"))]);
+    const rp: PackFileMap = new Map([...readPackDir(join(HERE, "rp")), ...readPackDir(join(tmp, "rp"))]);
+    const main = new TextDecoder().decode(bp.get("scripts/main.js")!).replaceAll("__JUR_VERSION__", versionLabel(v));
+    bp.set("scripts/main.js", new TextEncoder().encode(main));
+    return buildAddon({
+      name: ADDON_NAME,
+      version: v.version,
+      bp: {
+        ...stamp(EXAMPLE_BP, v),
+        uuid: EXAMPLE_BP.uuid,
+        moduleUuid: EXAMPLE_BP.moduleUuid,
+        files: bp,
+        script: { entry: "scripts/main.js", uuid: EXAMPLE_BP.scriptUuid, modules: SCRIPT_MODULES },
+      },
+      rp: { ...stamp(EXAMPLE_RP, v), uuid: EXAMPLE_RP.uuid, moduleUuid: EXAMPLE_RP.moduleUuid, files: rp },
+    });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
-function sortKeys(z: Zippable): Zippable {
-  const r: Zippable = {};
-  for (const k of Object.keys(z).sort()) r[k] = z[k]!;
-  return r;
+export function packAddon(outFile: string): { bytes: number; entries: string[] } {
+  const built = exampleAddon();
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, built.mcaddon);
+  return { bytes: built.mcaddon.length, entries: Object.keys(built.mcpacks) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -57,3 +57,5 @@ export * from "./kit/index.ts";
 export { Spacer as KitSpacer } from "./kit/index.ts";
 export { Spacer } from "./high/index.ts"; // 이름 충돌: Spacer는 고수준 쪽을 유지한다
 export * as kit from "./kit/index.ts";
+export * from "./addon.ts";
+export { zipFiles } from "./zip.ts";

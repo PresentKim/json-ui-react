@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { EXAMPLES } from "../example/catalog.ts";
+import { exampleAddon } from "../example/pack-addon.ts";
 
 const rd = (p: string) => readFileSync(new URL(`../example/${p}`, import.meta.url), "utf8");
 const IDS = ["router", "tabs-inside", "tabs-follow", "tabs-lazy", "slot-grid", "virtual-list-500", "virtual-list-2000", "research"];
 const CODES = ["ro", "ti", "tf", "tl", "sg", "v5", "v2", "re"];
-const bp = JSON.parse(rd("bp/manifest.json"));
-const rp = JSON.parse(rd("rp/manifest.json"));
+const { bp, rp } = exampleAddon().manifests as { bp: any; rp: any };
 const main = rd("bp/scripts/main.js");
 
 describe("example bp", () => {

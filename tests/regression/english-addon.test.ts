@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildExamples } from "../../example/build-rp.ts";
 import { EXAMPLES } from "../../example/catalog.ts";
+import { EXAMPLE_BP, EXAMPLE_RP } from "../../example/pack-addon.ts";
 import { loadServerModule, mockForms, runMain } from "../high/server-harness.ts";
 
 const HANGUL = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
@@ -70,10 +71,9 @@ describe("english add-on (F-I18N-1)", () => {
   });
 
   it("두 매니페스트의 name과 description에 한글이 없다", () => {
-    for (const p of ["bp/manifest.json", "rp/manifest.json"]) {
-      const h = JSON.parse(rd(p)).header;
+    for (const h of [EXAMPLE_BP, EXAMPLE_RP]) {
       expect(h.name).toMatch(/^json-ui-react Examples (BP|RP)$/);
-      expect(HANGUL.test(`${h.name}\n${h.description}`), p).toBe(false);
+      expect(HANGUL.test(`${h.name}\n${h.description}`), h.name).toBe(false);
     }
   });
 });
