@@ -59,3 +59,6 @@ export { Spacer } from "./high/index.ts"; // 이름 충돌: Spacer는 고수준 
 export * as kit from "./kit/index.ts";
 export * from "./addon.ts";
 export { zipFiles } from "./zip.ts";
+export * from "./assets/textures.ts";
+export { decodePng, encodePng, isPng } from "./assets/png.ts";
+export type { RgbaImage, DecodedPng } from "./assets/png.ts";

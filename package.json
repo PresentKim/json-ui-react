@@ -7,6 +7,7 @@
   "scripts": {
     "test": "vitest run",
     "build:example": "tsx examples/research/build.ts",
+    "build:assets-example": "tsx --tsconfig site/tsconfig.build.json examples/assets/build.ts",
     "typecheck": "tsc --noEmit",
     "build:entity-addon": "tsx --tsconfig site/tsconfig.build.json example-entity/pack.ts",
     "build:addon": "tsx --tsconfig site/tsconfig.build.json example/pack-addon.ts",
