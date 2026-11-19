@@ -88,7 +88,7 @@ n.define("demo", {
 Rules applied (wiki [images and animation](https://github.com/PresentKim/bedrock-research/blob/main/docs/json-ui/images-and-animation.mdx)):
 
 - Texture references have no extension. A name with `.png` throws.
-- The engine cannot read a texture's native size, so `base_size` is always the real image size. `addDir` throws when an existing sidecar's `base_size` is not two values or differs from the image size.
+- The engine cannot read a texture's native size, so `base_size` is always the real image size. `addDir` throws when an existing sidecar's `base_size` is not two values. When it differs from the image size, `addDir` leaves an ANI-04 warning and checks the slices against `base_size`. The wiki has no measurement of how `base_size` is used for high-resolution images.
 - A single number is the recommended `nineslice_size`. The array form `[l, t, r, b]` works in the API but appears in no official source and has a report that it does not work, so it leaves a DBG-06 warning. Slices larger than the image throw.
 - Grayscale PNGs render semi-transparent in game (ANI-34, measured). PNGs that are not 8-bit RGBA are rewritten as RGBA, with an ANI-34 note when they were grayscale. 8-bit RGBA PNGs keep their bytes.
 - The flip_book sheet direction and `frame_step` follow vanilla: `textures/ui/auto_save.png` (162x30) puts nine 18px frames in a row with `frame_step: 18` and `uv_size: [18, 30]`. A sheet must be a single row, and animation properties (`fps`, `frame_count`) cannot be bound.
@@ -115,6 +115,6 @@ npm run bake -- examples/assets/decorations.json out/rp
 ```
 
 - It runs an installed Chrome, Edge or Chromium headless. For another browser, set `JUR_BROWSER` to its executable path. There are no new dependencies.
-- Each element is drawn in a transparent box of its `size`. Elements wider or taller than 256px, or with a `script`, throw.
+- Each element is drawn in a transparent box of its `size`. Elements wider or taller than 256px, or with a `script`, throw. A CSP on the page blocks inline event handlers and outside resources (images and fonts may only be `data:`).
 - The result goes through `createTextures`, so nineslice sidecars and diagnostics are the same. From code, use `bakeDecoration` and `bakeDecorations` from `json-ui-react/bake`.
 - Pixels can differ between browser versions. Do not bake on every build; commit the baked PNGs and collect them with `addDir`.

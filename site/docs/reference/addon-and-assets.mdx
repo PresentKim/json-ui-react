@@ -88,7 +88,7 @@ n.define("demo", {
 처리 규칙(위키 [이미지와 애니메이션](https://github.com/PresentKim/bedrock-research/blob/main/docs/json-ui/images-and-animation.mdx)):
 
 - 텍스처 참조에는 확장자를 쓰지 않는다. 이름에 `.png`가 있으면 던진다.
-- 엔진은 텍스처의 원래 크기를 읽지 못하므로 `base_size`는 늘 그림의 실제 크기로 쓴다. `addDir`은 기존 사이드카의 `base_size`가 두 값이 아니거나 그림 크기와 다르면 던진다.
+- 엔진은 텍스처의 원래 크기를 읽지 못하므로 `base_size`는 늘 그림의 실제 크기로 쓴다. `addDir`은 기존 사이드카의 `base_size`가 두 값이 아니면 던지고, 그림 크기와 다르면 ANI-04 경고를 남긴 뒤 조각 크기를 `base_size`에 대어 검사한다. 고해상도 그림에서 `base_size`가 어떻게 쓰이는지는 위키에 실측이 없다.
 - `nineslice_size`는 숫자 하나를 권한다. 배열 꼴 `[l, t, r, b]`도 쓰지만 공식 자료에 없고 동작하지 않는다는 보고가 있어 DBG-06 경고를 남긴다. 조각 합이 그림보다 크면 던진다.
 - 회색조 PNG는 게임에서 반투명하게 그려진다(ANI-34, 실측). RGBA 8비트가 아닌 PNG는 RGBA로 다시 쓰고, 회색조였으면 ANI-34 안내를 남긴다. RGBA 8비트 PNG는 바이트를 그대로 둔다.
 - flip_book 시트 방향과 `frame_step`은 바닐라를 따랐다: `textures/ui/auto_save.png`(162x30)는 18px 프레임 9개를 가로로 잇고 `frame_step: 18`, `uv_size: [18, 30]`이다. 시트는 한 줄이어야 하고, 애니메이션 속성(`fps`, `frame_count`)은 바인딩할 수 없다.
@@ -115,6 +115,6 @@ npm run bake -- examples/assets/decorations.json out/rp
 ```
 
 - 설치된 Chrome, Edge, Chromium을 headless로 부른다. 다른 브라우저는 환경 변수 `JUR_BROWSER`에 실행 파일 경로를 준다. 새 의존은 없다.
-- 요소는 `size` 크기의 투명 배경 상자 안에 그린다. 폭이나 높이가 256px을 넘거나 `script`가 있으면 던진다.
+- 요소는 `size` 크기의 투명 배경 상자 안에 그린다. 폭이나 높이가 256px을 넘거나 `script`가 있으면 던진다. 페이지의 CSP가 인라인 이벤트 핸들러와 외부 자원(이미지와 글꼴은 `data:`만 허용)을 막는다.
 - 결과는 `createTextures`를 거치므로 nineslice 사이드카와 진단이 같다. 코드에서는 `json-ui-react/bake`의 `bakeDecoration`, `bakeDecorations`를 쓴다.
 - 브라우저 버전에 따라 픽셀이 달라질 수 있다. 빌드마다 굽지 말고 구운 PNG를 저장소에 넣어 `addDir`로 모은다.
