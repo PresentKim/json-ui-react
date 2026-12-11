@@ -14,8 +14,9 @@ describe("bake", () => {
   });
 
   it.skipIf(!findBrowser())("does not run inline event handlers", () => {
-    const png = bakeDecoration({ name: "x", size: [8, 8], html: "<img src=\"data:,\" onerror=\"document.body.style.background='red'\">" });
-    expect(decodePng(png).data[3]).toBe(0);
+    const png = bakeDecoration({ name: "x", size: [32, 32], html: "<img src=\"data:,\" width=\"1\" height=\"1\" onerror=\"document.body.style.background='red'\">" });
+    const { data } = decodePng(png);
+    expect([...data.subarray(data.length - 4)]).toEqual([0, 0, 0, 0]);
   }, 60_000);
 
   it("refuses screen-sized elements and scripts before starting a browser", () => {
